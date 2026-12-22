@@ -87,8 +87,20 @@
     ], saveSettings)]; }],
     seo: ['Google (SEO)', () => { const s = data.settings; return [el('h2', {}, 'Google görünümü'), form([
       field('seo_title', 'Sayfa başlığı', s.seo_title, { max: 120, hint: "Google'da mavi yazıyla çıkar. 60 karakteri geçmemesi iyi olur." }), field('seo_description', 'Açıklama', s.seo_description, { rows: 3, max: 320, hint: 'Başlığın altında çıkar. 155 karakter civarı idealdir.' }),
-      field('google_verification', 'Google doğrulama kodu', s.google_verification, { hint: 'Search Console\'da "HTML etiketi" yöntemini seçin ve verilen etiketi olduğu gibi buraya yapıştırın.' }),
-      field('site_url', 'Site adresi', s.site_url, { req: true, hint: 'Alan adınız değişmedikçe dokunmayın.' })], saveSettings)]; }],
+    ], saveSettings)]; }],
+    sifre: ['Şifre', () => {
+      const pw = (name, label, ac, hint) => el('label', {}, label, el('input', { type: 'password', name, required: true, maxLength: 200, autocomplete: ac }), hint && el('small', {}, hint));
+      return [el('h2', {}, 'Şifre değiştir'), form([
+        pw('eski', 'Şu anki şifre', 'current-password'),
+        pw('yeni', 'Yeni şifre', 'new-password', 'En az 8 karakter. Harf ve rakam karıştırın.'),
+        pw('tekrar', 'Yeni şifre (tekrar)', 'new-password'),
+        el('p', {}, el('small', {}, 'Şifre değişince diğer cihazlardaki açık oturumlar kapanır.')),
+      ], async (v) => {
+        if (v.yeni !== v.tekrar) throw new Error('Yeni şifreler birbirini tutmuyor.');
+        await api('sifre', 'PUT', { eski: v.eski, yeni: v.yeni });
+        setTimeout(() => { show(); toast('Şifre değişti. Yeni şifrenizi not alın.'); });
+      })];
+    }],
   };
 
   function listView(path, key, noun, fields, pic, sub) {

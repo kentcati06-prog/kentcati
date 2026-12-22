@@ -28,7 +28,7 @@ Bundan sonra GitHub'daki her değişiklik otomatik yayınlanır.
 |---|---|---|
 | Secret | `ADMIN_PASSWORD` | En az 12 karakterli, başka yerde kullanmadığınız bir şifre |
 
-Tek ortam değişkeni budur. Şifreyi unutursanız aynı yerden yenisini yazın. Şifre değişince açık oturumların hepsi kapanır.
+Tek ortam değişkeni budur. İlk girişten sonra şifreyi panelden değiştirebilirsiniz: **Şifre** bölümü. Unutursanız Cloudflare'da `ADMIN_PASSWORD` değerini yenileyin; panelden belirlenen şifre silinir ve yeni değerle girersiniz.
 
 ### 4. Alan adını bağlayın (GoDaddy → Cloudflare)
 1. Cloudflare'da **Add a domain** ile `kentcati.online` ekleyin, ücretsiz planı seçin.
@@ -45,8 +45,8 @@ Tek ortam değişkeni budur. Şifreyi unutursanız aynı yerden yenisini yazın.
 SSL sertifikası otomatik gelir.
 
 ### 5. Google
-1. [Search Console](https://search.google.com/search-console)'da **URL prefix** seçip `https://kentcati.online` yazın.
-2. **HTML etiketi** yöntemindeki etiketi panelde **Google (SEO) → Google doğrulama kodu** alanına yapıştırıp kaydedin, sonra Google'da **Verify** deyin.
+1. [Search Console](https://search.google.com/search-console)'da **Alan adı** seçip `kentcati.online` yazın.
+2. Verilen TXT kaydını Cloudflare'da **DNS → Records** bölümüne ekleyip **Doğrula** deyin. Bu kaydı silmeyin.
 3. **Sitemaps** bölümüne `sitemap.xml` yazıp gönderin.
 4. [Google İşletme Profili](https://business.google.com) açın. Ad, adres ve telefon sitedekiyle birebir aynı olsun. Gerçek iş fotoğrafları ekleyin ve müşterilerinizden yorum isteyin. "Ankara çatı ustası" gibi yerel aramalarda en etkili adım budur.
 
@@ -66,7 +66,7 @@ ADMIN_PASSWORD="deneme-şifreniz" npm test
 ```
 
 ## Güvenlik
-- Şifre yalnızca Cloudflare'da gizli değişken olarak durur, kodda ve sayfalarda yoktur.
+- İlk şifre yalnızca Cloudflare'da gizli değişken olarak durur. Panelden belirlenen şifre veritabanında tuzlanmış özet olarak saklanır; açık hali hiçbir yerde yoktur.
 - Oturum çerezi `HttpOnly`, `Secure`, `SameSite=Strict`; 7 gün geçerlidir. Veritabanında yalnızca özeti saklanır.
 - 15 dakikada 5 yanlış denemeden sonra giriş kilitlenir.
 - Bütün panel istekleri oturum ve kaynak kontrolünden geçer. Yüklenen dosyanın gerçekten fotoğraf olduğu doğrulanır.

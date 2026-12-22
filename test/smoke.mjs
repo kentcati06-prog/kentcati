@@ -43,6 +43,13 @@ ok('Hizmet düzenleme', (await call('hizmetler/' + sv.j.id, 'PUT', { ...sv.j, ti
 ok('Sıralama', (await call('hizmetler/sirala', 'PUT', { ids: [sv.j.id, ...c0.services.map((x) => x.id)] })).s === 200 && (await call('icerik')).j.services[0].id === sv.j.id);
 ok('Hizmet silme', (await call('hizmetler/' + sv.j.id, 'DELETE')).s === 200 && (await get('/hizmetler/' + sv.j.slug)).s === 404); await call('hizmetler/sirala', 'PUT', { ids: c0.services.map((x) => x.id) });
 const pr = await call('projeler', 'POST', { title: 'Deneme', after_image: up.j.url }); ok('Proje ekleme', pr.s === 200); ok('Proje silme', (await call('projeler/' + pr.j.id, 'DELETE')).s === 200);
+ok('Yanlış eski şifreyle değişmiyor', (await call('sifre', 'PUT', { eski: 'yanlis', yeni: 'Deneme-4821' })).s === 400);
+ok('Zayıf şifre reddi', (await call('sifre', 'PUT', { eski: P, yeni: '12345678' })).s === 400);
+ok('Şifre değişiyor', (await call('sifre', 'PUT', { eski: P, yeni: 'Deneme-4821' })).s === 200 && (await call('icerik')).s === 200);
+ok('Eski şifre artık geçersiz', (await call('giris', 'POST', { password: P })).s === 401);
+ok('Yeni şifreyle giriş', (await call('giris', 'POST', { password: 'Deneme-4821' })).s === 200);
+ok('Şifre özeti dışarı sızmıyor', !JSON.stringify((await call('icerik')).j).includes('__sifre'));
+ok('Şifre geri alınıyor', (await call('sifre', 'PUT', { eski: 'Deneme-4821', yeni: P })).s === 200);
 ok('Çıkış', (await call('cikis', 'POST')).s === 200 && (await call('icerik')).s === 401); ck = '';
 let last; for (let i = 0; i < 6; i++) last = await call('giris', 'POST', { password: 'yanlis' }); ok('Deneme sınırı', last.s === 429);
 console.log(bad ? `\n${bad} sorun var` : '\nTüm testler geçti'); process.exit(bad ? 1 : 0);

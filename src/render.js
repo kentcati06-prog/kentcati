@@ -1,7 +1,7 @@
 import { I } from './icons.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const V = '1'; // stil/betik dosyaları değişince artırın
+const V = '2'; // stil/betik dosyaları değişince artırın
 
 const digits = (p) => { let d = p.replace(/\D/g, '').replace(/^00/, ''); if (d.startsWith('0')) d = '90' + d.slice(1); else if (d.length === 10) d = '90' + d; return d; };
 const links = (s) => ({
@@ -29,6 +29,7 @@ function img(src, alt, { sizes = '100vw', eager = false, w = 1200, h = 800, cls 
 const GUN = { pzt: 'Monday', pazartesi: 'Monday', sal: 'Tuesday', salı: 'Tuesday', çar: 'Wednesday', çarşamba: 'Wednesday', per: 'Thursday', perşembe: 'Thursday', cum: 'Friday', cuma: 'Friday', cmt: 'Saturday', cumartesi: 'Saturday', paz: 'Sunday', pazar: 'Sunday' };
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 function openingHours(s) {
+  if (/7\s*\/\s*24|24 saat/i.test(s.hours_1)) return [{ '@type': 'OpeningHoursSpecification', dayOfWeek: DAYS, opens: '00:00', closes: '23:59' }];
   return [s.hours_1, s.hours_2].flatMap((t) => {
     const m = t.toLocaleLowerCase('tr').match(/^([a-zçğıöşü]+)\.?(?:\s*[-–]\s*([a-zçğıöşü]+)\.?)?\s*:\s*(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})$/);
     if (!m || !GUN[m[1]] || (m[2] && !GUN[m[2]])) return [];
@@ -93,12 +94,12 @@ ${body}
   <div class="cbox">
     <div class="ci">${I.pin}<div><h2>Adresimiz</h2><p>${esc(s.address_1)}<br>${esc(s.address_2)}</p><a class="lnk" href="${esc(L.map)}" target="_blank" rel="noopener">${I.route}Yol tarifi al</a></div></div>
     <div class="ci">${I.phone}<div><h2>Telefon</h2><p><a class="big" href="${L.tel}">${esc(s.phone)}</a>${s.contact_person ? `<br>${esc(s.contact_person)}` : ''}</p><a class="lnk" href="${L.tel}">${I.phone}Hemen ara</a></div></div>
-    <div class="ci">${I.clock}<div><h2>Çalışma Saatleri</h2><p>${esc(s.hours_1)}<br>${esc(s.hours_2)}</p></div></div>
+    <div class="ci">${I.clock}<div><h2>Çalışma Saatleri</h2><p>${esc(s.hours_1)}${s.hours_2 ? `<br>${esc(s.hours_2)}` : ''}</p></div></div>
     <div class="ci soc"><div><h2>${s.instagram ? 'Bizi Takip Edin' : 'Bize Yazın'}</h2><div class="sbtn">${ig('sb ig', "Instagram'da Takip Et")}<a class="sb wa" href="${esc(L.wa)}" target="_blank" rel="noopener">${I.whatsapp}WhatsApp ile İletişim</a></div></div></div>
   </div>
   <div class="mcontact">
     <a class="maddr" href="${esc(L.map)}" target="_blank" rel="noopener" aria-label="Yol tarifi al">${I.pin}<span>${esc(s.address_1)}<br>${esc(s.address_2)}</span>${I.chevron}</a>
-    <p class="mhours">${I.clock}<span>${esc(s.hours_1)}<br>${esc(s.hours_2)}</span></p>
+    <p class="mhours">${I.clock}<span>${esc(s.hours_1)}${s.hours_2 ? `<br>${esc(s.hours_2)}` : ''}</span></p>
     <div class="mrnd"><a class="rnd wa" href="${esc(L.wa)}" target="_blank" rel="noopener" aria-label="WhatsApp">${I.whatsapp}</a>${ig('rnd ig')}<a class="rnd tel" href="${L.tel}" aria-label="Telefonla ara">${I.phone}</a></div>
   </div>
 </section>

@@ -1,6 +1,6 @@
 import { loadContent, withDb } from './db.js';
 import { SETTINGS } from './defaults.js';
-import { isLoggedIn, login, logout } from './auth.js';
+import { isLoggedIn, login, logout, changePassword } from './auth.js';
 
 const MAX_IMAGE = 1_500_000; // D1 satır sınırı 2 MB
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } });
@@ -69,6 +69,10 @@ export async function adminApi(req, env, path) {
     }
     if (!(await isLoggedIn(req, env))) throw new Bad('Oturum açmanız gerekiyor.', 401);
     if (path === 'cikis' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': await logout(req, env) });
+    if (path === 'sifre' && m === 'PUT') {
+      const b = await body(req), r = await changePassword(req, env, b.eski, b.yeni);
+      return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
+    }
     if (path === 'icerik' && m === 'GET') return json(await loadContent(env));
 
     if (path === 'ayarlar' && m === 'PUT') {
