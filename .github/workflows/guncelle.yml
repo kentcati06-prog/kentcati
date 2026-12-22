@@ -1,0 +1,169 @@
+name: Guncelle
+on: push
+permissions:
+  contents: write
+jobs:
+  guncelle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -e
+          cat > /tmp/degisiklik.patch <<'PATCHSON'
+          diff --git a/README.md b/README.md
+          --- a/README.md
+          +++ b/README.md
+          @@ -31 +31 @@
+          -Tek ortam değişkeni budur. Şifreyi unutursanız aynı yerden yenisini yazın. Şifre değişince açık oturumların hepsi kapanır.
+          +Tek ortam değişkeni budur. İlk girişten sonra şifreyi panelden değiştirebilirsiniz: **Şifre** bölümü. Unutursanız Cloudflare'da `ADMIN_PASSWORD` değerini yenileyin; panelden belirlenen şifre silinir ve yeni değerle girersiniz.
+          @@ -48,2 +48,2 @@
+          -1. [Search Console](https://search.google.com/search-console)'da **URL prefix** seçip `https://kentcati.online` yazın.
+          -2. **HTML etiketi** yöntemindeki etiketi panelde **Google (SEO) → Google doğrulama kodu** alanına yapıştırıp kaydedin, sonra Google'da **Verify** deyin.
+          +1. [Search Console](https://search.google.com/search-console)'da **Alan adı** seçip `kentcati.online` yazın.
+          +2. Verilen TXT kaydını Cloudflare'da **DNS → Records** bölümüne ekleyip **Doğrula** deyin. Bu kaydı silmeyin.
+          @@ -69 +69 @@
+          -- Şifre yalnızca Cloudflare'da gizli değişken olarak durur, kodda ve sayfalarda yoktur.
+          +- İlk şifre yalnızca Cloudflare'da gizli değişken olarak durur. Panelden belirlenen şifre veritabanında tuzlanmış özet olarak saklanır; açık hali hiçbir yerde yoktur.
+          diff --git a/public/assets/admin.js b/public/assets/admin.js
+          --- a/public/assets/admin.js
+          +++ b/public/assets/admin.js
+          @@ -90,2 +90,14 @@
+          -      field('google_verification', 'Google doğrulama kodu', s.google_verification, { hint: 'Search Console\'da "HTML etiketi" yöntemini seçin ve verilen etiketi olduğu gibi buraya yapıştırın.' }),
+          -      field('site_url', 'Site adresi', s.site_url, { req: true, hint: 'Alan adınız değişmedikçe dokunmayın.' })], saveSettings)]; }],
+          +    ], saveSettings)]; }],
+          +    sifre: ['Şifre', () => {
+          +      const pw = (name, label, ac, hint) => el('label', {}, label, el('input', { type: 'password', name, required: true, maxLength: 200, autocomplete: ac }), hint && el('small', {}, hint));
+          +      return [el('h2', {}, 'Şifre değiştir'), form([
+          +        pw('eski', 'Şu anki şifre', 'current-password'),
+          +        pw('yeni', 'Yeni şifre', 'new-password', 'En az 8 karakter. Harf ve rakam karıştırın.'),
+          +        pw('tekrar', 'Yeni şifre (tekrar)', 'new-password'),
+          +        el('p', {}, el('small', {}, 'Şifre değişince diğer cihazlardaki açık oturumlar kapanır.')),
+          +      ], async (v) => {
+          +        if (v.yeni !== v.tekrar) throw new Error('Yeni şifreler birbirini tutmuyor.');
+          +        await api('sifre', 'PUT', { eski: v.eski, yeni: v.yeni });
+          +        setTimeout(() => { show(); toast('Şifre değişti. Yeni şifrenizi not alın.'); });
+          +      })];
+          +    }],
+          diff --git a/src/admin-api.js b/src/admin-api.js
+          --- a/src/admin-api.js
+          +++ b/src/admin-api.js
+          @@ -3 +3 @@
+          -import { isLoggedIn, login, logout } from './auth.js';
+          +import { isLoggedIn, login, logout, changePassword } from './auth.js';
+          @@ -71,0 +72,4 @@
+          +    if (path === 'sifre' && m === 'PUT') {
+          +      const b = await body(req), r = await changePassword(req, env, b.eski, b.yeni);
+          +      return r.error ? json({ error: r.error }, r.status) : json({ ok: true });
+          +    }
+          diff --git a/src/auth.js b/src/auth.js
+          --- a/src/auth.js
+          +++ b/src/auth.js
+          @@ -7 +7,3 @@
+          -export const MIN_PASSWORD = 12;
+          +export const MIN_PASSWORD = 12; // Cloudflare'daki ilk şifre
+          +const MIN_NEW = 8; // panelden belirlenen şifre
+          +const PW_KEY = '__sifre'; // settings tablosunda durur, panele ve siteye hiç gönderilmez
+          @@ -26,0 +29,27 @@
+          +const same = (a, b) => a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+          +// Panel şifresi, yalnızca Cloudflare'da duran gizli değerle karıştırılıp tuzlanarak saklanır.
+          +async function hashPassword(env, pw, salt) {
+          +  const key = await crypto.subtle.importKey('raw', await hmac(env.ADMIN_PASSWORD, 'sifre:' + pw), 'PBKDF2', false, ['deriveBits']);
+          +  return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 20000 }, key, 256);
+          +}
+          +// Cloudflare'daki ADMIN_PASSWORD değişirse panel şifresi geçersiz olur: unutulan şifre böyle sıfırlanır.
+          +const envMark = async (env) => hex(await hmac(env.ADMIN_PASSWORD, 'isaret'));
+          +async function checkPassword(env, db, pw) {
+          +  const row = await db.prepare('SELECT value FROM settings WHERE key=?').bind(PW_KEY).first();
+          +  const [salt, hash, mark] = (row?.value || '').split('$');
+          +  if (hash && mark === (await envMark(env))) return same(enc.encode(hex(await hashPassword(env, pw, salt))), enc.encode(hash));
+          +  const [a, b] = await Promise.all([hmac('karsilastir', pw), hmac('karsilastir', env.ADMIN_PASSWORD)]);
+          +  return same(a, b);
+          +}
+          +const ipOf = (req) => req.headers.get('cf-connecting-ip') || 'yerel';
+          +// Denemeyi önce yazar, sonra sayar: aynı anda gelen istekler sınırı aşamaz.
+          +async function tooMany(db, ip) {
+          +  const [, , c] = await db.batch([
+          +    db.prepare('DELETE FROM login_attempts WHERE at<?').bind(now() - WINDOW),
+          +    db.prepare('INSERT INTO login_attempts (ip,at) VALUES (?,?)').bind(ip, now()),
+          +    db.prepare('SELECT COUNT(*) n FROM login_attempts WHERE ip=?').bind(ip),
+          +  ]);
+          +  return c.results[0].n > MAX_FAILS;
+          +}
+          +const LOCKED = { status: 429, error: 'Çok fazla deneme yapıldı. 15 dakika sonra tekrar deneyin.' };
+          +
+          @@ -36 +65 @@
+          -  const ip = req.headers.get('cf-connecting-ip') || 'yerel';
+          +  const ip = ipOf(req);
+          @@ -38,9 +67,2 @@
+          -    // Denemeyi önce yaz, sonra say: aynı anda gelen istekler sınırı aşamaz.
+          -    const [, , c] = await db.batch([
+          -      db.prepare('DELETE FROM login_attempts WHERE at<?').bind(now() - WINDOW),
+          -      db.prepare('INSERT INTO login_attempts (ip,at) VALUES (?,?)').bind(ip, now()),
+          -      db.prepare('SELECT COUNT(*) n FROM login_attempts WHERE ip=?').bind(ip),
+          -    ]);
+          -    if (c.results[0].n > MAX_FAILS) return { status: 429, error: 'Çok fazla deneme yapıldı. 15 dakika sonra tekrar deneyin.' };
+          -    const [a, b] = await Promise.all([hmac('karsilastir', String(password)), hmac('karsilastir', env.ADMIN_PASSWORD)]);
+          -    if (!crypto.subtle.timingSafeEqual(a, b)) return { status: 401, error: 'Şifre yanlış.' };
+          +    if (await tooMany(db, ip)) return LOCKED;
+          +    if (!(await checkPassword(env, db, String(password)))) return { status: 401, error: 'Şifre yanlış.' };
+          @@ -56,0 +79,19 @@
+          +export async function changePassword(req, env, oldPw, newPw) {
+          +  oldPw = String(oldPw ?? ''); newPw = String(newPw ?? '');
+          +  return withDb(env, async (db) => {
+          +    if (await tooMany(db, ipOf(req))) return LOCKED;
+          +    if (!(await checkPassword(env, db, oldPw))) return { status: 400, error: 'Şu anki şifre yanlış.' };
+          +    if (newPw.length < MIN_NEW || newPw.length > 200) return { status: 400, error: `Yeni şifre en az ${MIN_NEW} karakter olmalı.` };
+          +    if (/^\d+$/.test(newPw) || /kentcati/i.test(newPw) || new Set(newPw).size < 4) return { status: 400, error: 'Bu şifre kolay tahmin edilir. Harf ve rakam karıştırın, firma adını kullanmayın.' };
+          +    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+          +    const value = [salt, hex(await hashPassword(env, newPw, salt)), await envMark(env)].join('$');
+          +    // Diğer cihazlardaki oturumları kapatır, bu cihaz açık kalır.
+          +    await db.batch([
+          +      db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').bind(PW_KEY, value),
+          +      db.prepare('DELETE FROM sessions WHERE token<>?').bind(await tokenHash(env, readCookie(req))),
+          +      db.prepare('DELETE FROM login_attempts WHERE ip=?').bind(ipOf(req)),
+          +    ]);
+          +    return { status: 200 };
+          +  });
+          +}
+          +
+          diff --git a/src/defaults.js b/src/defaults.js
+          --- a/src/defaults.js
+          +++ b/src/defaults.js
+          @@ -26,2 +26,2 @@
+          -  hours_1: 'Pzt - Cmt: 08:00 - 18:00',
+          -  hours_2: 'Pazar: Kapalı',
+          +  hours_1: 'Her gün 7/24 hizmet',
+          +  hours_2: '',
+          diff --git a/src/render.js b/src/render.js
+          --- a/src/render.js
+          +++ b/src/render.js
+          @@ -4 +4 @@
+          -const V = '1'; // stil/betik dosyaları değişince artırın
+          +const V = '2'; // stil/betik dosyaları değişince artırın
+          @@ -31,0 +32 @@
+          +  if (/7\s*\/\s*24|24 saat/i.test(s.hours_1)) return [{ '@type': 'OpeningHoursSpecification', dayOfWeek: DAYS, opens: '00:00', closes: '23:59' }];
+          @@ -96 +97 @@
+          -    <div class="ci">${I.clock}<div><h2>Çalışma Saatleri</h2><p>${esc(s.hours_1)}<br>${esc(s.hours_2)}</p></div></div>
+          +    <div class="ci">${I.clock}<div><h2>Çalışma Saatleri</h2><p>${esc(s.hours_1)}${s.hours_2 ? `<br>${esc(s.hours_2)}` : ''}</p></div></div>
+          @@ -101 +102 @@
+          -    <p class="mhours">${I.clock}<span>${esc(s.hours_1)}<br>${esc(s.hours_2)}</span></p>
+          +    <p class="mhours">${I.clock}<span>${esc(s.hours_1)}${s.hours_2 ? `<br>${esc(s.hours_2)}` : ''}</span></p>
+          diff --git a/test/smoke.mjs b/test/smoke.mjs
+          --- a/test/smoke.mjs
+          +++ b/test/smoke.mjs
+          @@ -45,0 +46,7 @@
+          +ok('Yanlış eski şifreyle değişmiyor', (await call('sifre', 'PUT', { eski: 'yanlis', yeni: 'Deneme-4821' })).s === 400);
+          +ok('Zayıf şifre reddi', (await call('sifre', 'PUT', { eski: P, yeni: '12345678' })).s === 400);
+          +ok('Şifre değişiyor', (await call('sifre', 'PUT', { eski: P, yeni: 'Deneme-4821' })).s === 200 && (await call('icerik')).s === 200);
+          +ok('Eski şifre artık geçersiz', (await call('giris', 'POST', { password: P })).s === 401);
+          +ok('Yeni şifreyle giriş', (await call('giris', 'POST', { password: 'Deneme-4821' })).s === 200);
+          +ok('Şifre özeti dışarı sızmıyor', !JSON.stringify((await call('icerik')).j).includes('__sifre'));
+          +ok('Şifre geri alınıyor', (await call('sifre', 'PUT', { eski: 'Deneme-4821', yeni: P })).s === 200);
+          PATCHSON
+          git apply --unidiff-zero --check /tmp/degisiklik.patch || exit 0
+          git apply --unidiff-zero /tmp/degisiklik.patch
+          git add -A
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Panele sifre degistirme eklendi, Google dogrulama alani kaldirildi"
+          git push
