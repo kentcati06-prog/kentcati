@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kentcati",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // Panelden eklenen değişkenler her yayında korunur.
+  "keep_vars": true,
+  "workers_dev": true,
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Kimlik yazılmadığı için veritabanı ilk yayında otomatik oluşturulur.
+  "d1_databases": [{ "binding": "DB", "database_name": "kentcati-db" }],
+  "observability": { "enabled": true }
+}
